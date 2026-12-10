@@ -18,8 +18,11 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run build
+      - run: npx wrangler deploy --dry-run --outdir=worker-build
       - uses: actions/upload-artifact@v4
         with:
           name: asset-studio-dist
-          path: dist/
+          path: |
+            dist/
+            worker-build/
           if-no-files-found: error
