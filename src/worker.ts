@@ -1,6 +1,7 @@
 export interface Env {
   ASSETS: Fetcher
   XAI_API_KEY: string
+  AI_LIMITER: RateLimit
 }
 
 const XAI = 'https://api.x.ai/v1'
@@ -19,6 +20,11 @@ export default {
       }
       if (url.pathname === '/api/health' && request.method === 'GET') {
         return json({ ok: true, service: 'asset-studio', aiConfigured: Boolean(env.XAI_API_KEY) })
+      }
+      if (url.pathname === '/api/imagine' || url.pathname === '/api/plan') {
+        const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
+        const { success } = await env.AI_LIMITER.limit({ key: ip + ':' + url.pathname })
+        if (!success) return json({ error: 'Too many requests. Please wait a minute and try again.' }, 429)
       }
       if (url.pathname === '/api/imagine') return proxyImagine(request, env)
       if (url.pathname === '/api/plan') return proxyPlan(request, env)

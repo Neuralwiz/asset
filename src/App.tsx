@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, ArrowUpRight, Box, Check, ChevronDown, Command, FolderOpen, Grid2X2, Layers3, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles } from 'lucide-react'
+import { Activity, ArrowUpRight, Box, Check, ChevronDown, FolderOpen, Grid2X2, Layers3, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles } from 'lucide-react'
 import { Chat } from './components/Chat'
 import { Gallery } from './components/Gallery'
 import { listAssets } from './lib/vault'

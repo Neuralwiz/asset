@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpRight, Image as ImageIcon } from 'lucide-react'
+import { ArrowUpRight, Image as ImageIcon } from 'lucide-react'
 import type { Asset } from '../types'
 import { getAssetBlob } from '../lib/vault'
 
