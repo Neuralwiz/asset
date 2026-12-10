@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { generateImage, buildGameAssetPrompt } from '../lib/imagine'
+import { generateImage, buildGameAssetPrompt, planAsset } from '../lib/imagine'
 import type { Asset } from '../types'
 import { Send, Sparkles } from 'lucide-react'
 
@@ -15,7 +15,7 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
     {
       id: 'welcome',
       role: 'assistant',
-      content: 'Vad vill du skapa? Beskriv en karaktär, prop, miljö, UI-kit eller VFX så genererar jag det med Grok Imagine.',
+      content: 'Beskriv vilken asset du vill ha. Jag planerar, genererar och levererar — full auto. Inga knappar behövs.',
     },
   ])
   const [input, setInput] = useState('')
@@ -36,11 +36,28 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
     setLoading(true)
 
     try {
-      const prompt = buildGameAssetPrompt(text)
-      const result = await generateImage({ prompt, n: 1, size: '1024x1024' })
+      // 1. Agent plans the brief
+      const brief = await planAsset(text)
+      setMessages((m) => [
+        ...m,
+        {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: `Plan: ${brief.slice(0, 280)}${brief.length > 280 ? '…' : ''}`,
+        },
+      ])
+
+      // 2. Generate concept with Imagine
+      const prompt = buildGameAssetPrompt(text, brief)
+      const result = await generateImage({
+        prompt,
+        n: 1,
+        aspect_ratio: '1:1',
+        resolution: '1k',
+      })
 
       const imageUrl = result.data[0]?.url
-      if (!imageUrl) throw new Error('No image URL returned')
+      if (!imageUrl) throw new Error('Ingen bild returnerades')
 
       const asset: Asset = {
         id: crypto.randomUUID(),
@@ -48,24 +65,27 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
         prompt: text,
         imageUrl,
         createdAt: new Date().toISOString(),
+        metadata: { brief },
       }
 
       onNewAsset(asset)
 
-      const assistantMsg: Message = {
-        id: crypto.randomUUID(),
-        role: 'assistant',
-        content: 'Här är en första version. Vill du ha varianter, multi-view, sprite sheet eller justera stil?',
-        assets: [asset],
-      }
-      setMessages((m) => [...m, assistantMsg])
+      setMessages((m) => [
+        ...m,
+        {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: 'Koncept klart. Nästa steg (auto): multi-view, recipe-JSON och 3D-förberedelse. Säg bara vad du vill justera så fortsätter jag.',
+          assets: [asset],
+        },
+      ])
     } catch (err: any) {
       setMessages((m) => [
         ...m,
         {
           id: crypto.randomUUID(),
           role: 'assistant',
-          content: `Kunde inte generera: ${err.message || err}`,
+          content: `Fel: ${err.message || err}`,
         },
       ])
     } finally {
@@ -100,7 +120,7 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
         {loading && (
           <div className="flex items-center gap-2 text-neutral-400 text-sm">
             <Sparkles className="w-4 h-4 animate-pulse" />
-            Genererar med Grok Imagine…
+            Planerar och genererar…
           </div>
         )}
         <div ref={bottomRef} />
@@ -112,7 +132,7 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && send()}
-            placeholder="Beskriv asseten… (t.ex. 'mörk fantasy swordsman, stylized, readable silhouette')"
+            placeholder="Beskriv asseten — jag tar resten."
             className="flex-1 bg-[#16161a] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-[#ff6b35]/50"
             disabled={loading}
           />

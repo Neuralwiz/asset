@@ -3,7 +3,8 @@ const XAI_API_BASE = 'https://api.x.ai/v1'
 export interface ImagineRequest {
   prompt: string
   n?: number
-  size?: '1024x1024' | '1792x1024' | '1024x1792'
+  aspect_ratio?: string
+  resolution?: '1k' | '2k'
   model?: string
   response_format?: 'url' | 'b64_json'
 }
@@ -17,23 +18,21 @@ export interface ImagineResponse {
 }
 
 /**
- * Call Grok Imagine (xAI image generation) directly.
- * In production this should go through a backend proxy so the API key never hits the browser.
+ * Call Grok Imagine (xAI image generation).
+ * Production must proxy the key.
  */
 export async function generateImage(req: ImagineRequest): Promise<ImagineResponse> {
   const apiKey = import.meta.env.VITE_XAI_API_KEY || import.meta.env.XAI_API_KEY
+  if (!apiKey) throw new Error('XAI_API_KEY missing')
 
-  if (!apiKey) {
-    throw new Error('XAI_API_KEY missing. Set VITE_XAI_API_KEY in .env for local development.')
-  }
-
-  const body = {
-    model: req.model ?? 'grok-2-image',
+  const body: Record<string, unknown> = {
+    model: req.model ?? 'grok-imagine-image-2.0',
     prompt: req.prompt,
     n: req.n ?? 1,
-    size: req.size ?? '1024x1024',
     response_format: req.response_format ?? 'url',
   }
+  if (req.aspect_ratio) body.aspect_ratio = req.aspect_ratio
+  if (req.resolution) body.resolution = req.resolution
 
   const res = await fetch(`${XAI_API_BASE}/images/generations`, {
     method: 'POST',
@@ -46,16 +45,45 @@ export async function generateImage(req: ImagineRequest): Promise<ImagineRespons
 
   if (!res.ok) {
     const text = await res.text()
-    throw new Error(`Grok Imagine error ${res.status}: ${text}`)
+    throw new Error(`Grok Imagine ${res.status}: ${text}`)
   }
-
   return res.json()
 }
 
-export function buildGameAssetPrompt(userPrompt: string, styleBible?: { notes?: string; palette?: string[] }): string {
-  const style = styleBible
-    ? `Style bible: ${styleBible.notes || ''} Palette: ${(styleBible.palette || []).join(', ')}.`
-    : 'High-end game asset, coherent art direction, production quality.'
+export function buildGameAssetPrompt(userPrompt: string, extra?: string): string {
+  const base = `${userPrompt}. High-end game asset, clean silhouette, readable at game scale, production quality, no text, no watermark, coherent art direction.`
+  return extra ? `${base} ${extra}` : base
+}
 
-  return `${userPrompt}. ${style} Clean silhouette, readable at game scale, no text, no watermark, high detail, suitable for game production.`
+/**
+ * Simple agentic expansion using Grok chat (for planning style + recipe).
+ * In full version this becomes a multi-step loop with tools.
+ */
+export async function planAsset(prompt: string): Promise<string> {
+  const apiKey = import.meta.env.VITE_XAI_API_KEY || import.meta.env.XAI_API_KEY
+  if (!apiKey) return prompt
+
+  const res = await fetch(`${XAI_API_BASE}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: 'grok-4',
+      messages: [
+        {
+          role: 'system',
+          content: 'You are an expert game asset art director. Expand the user prompt into a concise production brief: role, style, materials, silhouette notes, suggested animation clips if character. Keep it under 120 words. No fluff.',
+        },
+        { role: 'user', content: prompt },
+      ],
+      temperature: 0.7,
+      max_tokens: 300,
+    }),
+  })
+
+  if (!res.ok) return prompt
+  const data = await res.json()
+  return data.choices?.[0]?.message?.content || prompt
 }
