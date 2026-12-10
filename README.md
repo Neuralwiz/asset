@@ -24,6 +24,15 @@ npm install
 npm run dev
 ```
 
+## GitHub Actions production deployment
+
+The `main` branch runs the production deployment after the application build and Worker dry-run succeed. Add both repository secrets under **Settings → Secrets and variables → Actions**:
+
+- `CLOUDFLARE_API_TOKEN` — a Cloudflare API token authorized to deploy Workers and attach the configured custom domain in the account/zone.
+- `XAI_API_KEY` — the xAI API key used by the Worker for image generation and art direction.
+
+The workflow checks that both secrets are present, uploads `XAI_API_KEY` as a Worker secret, deploys the Worker, and then checks both the public hostname and `/api/health`. A missing secret or failed production health check fails the main-branch run; it is not reported as a successful deployment. Pull requests and non-main branches only build and verify the Worker bundle and do not receive production secrets.
+
 ## Required secret
 
 Set `XAI_API_KEY` as a Worker secret. Never put it in a Vite `VITE_*` variable or commit it to source control.
