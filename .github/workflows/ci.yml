@@ -24,7 +24,7 @@ jobs:
       - name: Verify Worker bundle
         run: npx wrangler deploy --dry-run --outdir=worker-build
       - name: Require production credentials
-        if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
@@ -39,7 +39,7 @@ jobs:
             exit 1
           fi
       - name: Configure xAI Worker secret
-        if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
@@ -48,12 +48,12 @@ jobs:
           set -euo pipefail
           printf '%s' "$XAI_API_KEY" | npx wrangler secret put XAI_API_KEY
       - name: Deploy production Worker
-        if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx wrangler deploy
       - name: Verify production hostname and AI configuration
-        if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         shell: bash
         run: |
           set -euo pipefail
