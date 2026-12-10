@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ink-0: #0c0c0e;
+  --ink-1: #16161a;
+  --ink-2: #1e1e24;
+  --text-1: #f5f5f7;
+  --text-2: #a1a1aa;
+  --accent: #ff6b35;
+}
+
+body {
+  font-family: 'Geist', system-ui, sans-serif;
+  background: var(--ink-0);
+  color: var(--text-1);
+  margin: 0;
+}
+
+.mono { font-family: 'Geist Mono', ui-monospace, monospace; }
