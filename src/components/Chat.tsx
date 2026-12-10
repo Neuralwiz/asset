@@ -15,7 +15,7 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
     {
       id: 'welcome',
       role: 'assistant',
-      content: 'Beskriv vilken asset du vill ha. Jag planerar, genererar och levererar — full auto. Inga knappar behövs.',
+      content: 'Beskriv asseten. Jag planerar style, genererar och levererar — full auto.',
     },
   ])
   const [input, setInput] = useState('')
@@ -36,7 +36,6 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
     setLoading(true)
 
     try {
-      // 1. Agent plans the brief
       const brief = await planAsset(text)
       setMessages((m) => [
         ...m,
@@ -47,7 +46,6 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
         },
       ])
 
-      // 2. Generate concept with Imagine
       const prompt = buildGameAssetPrompt(text, brief)
       const result = await generateImage({
         prompt,
@@ -75,7 +73,7 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
         {
           id: crypto.randomUUID(),
           role: 'assistant',
-          content: 'Koncept klart. Nästa steg (auto): multi-view, recipe-JSON och 3D-förberedelse. Säg bara vad du vill justera så fortsätter jag.',
+          content: 'Koncept klart. Justera fritt så fortsätter jag.',
           assets: [asset],
         },
       ])
@@ -95,14 +93,14 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto px-5 py-6 space-y-5">
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div
-              className={`max-w-[80%] rounded-2xl px-4 py-3 ${
+              className={`max-w-[78%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed ${
                 m.role === 'user'
-                  ? 'bg-[#ff6b35] text-white'
-                  : 'bg-[#1e1e24] border border-white/5'
+                  ? 'bg-[#ff6b35] text-white shadow-lg shadow-[#ff6b35]/15'
+                  : 'bg-[#1a1a1e] border border-white/[0.06]'
               }`}
             >
               <p className="whitespace-pre-wrap">{m.content}</p>
@@ -111,35 +109,35 @@ export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
                   key={a.id}
                   src={a.imageUrl}
                   alt={a.prompt}
-                  className="mt-3 rounded-xl max-w-full border border-white/10"
+                  className="mt-3 rounded-xl max-w-full border border-white/10 shadow-xl"
                 />
               ))}
             </div>
           </div>
         ))}
         {loading && (
-          <div className="flex items-center gap-2 text-neutral-400 text-sm">
-            <Sparkles className="w-4 h-4 animate-pulse" />
+          <div className="flex items-center gap-2.5 text-neutral-400 text-sm">
+            <Sparkles className="w-4 h-4 animate-pulse text-[#ff6b35]" />
             Planerar och genererar…
           </div>
         )}
         <div ref={bottomRef} />
       </div>
 
-      <div className="p-4 border-t border-white/5">
-        <div className="flex gap-2">
+      <div className="p-4 border-t border-white/[0.06] bg-[#09090b]/80 backdrop-blur-sm">
+        <div className="max-w-3xl mx-auto flex gap-2">
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && send()}
             placeholder="Beskriv asseten — jag tar resten."
-            className="flex-1 bg-[#16161a] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-[#ff6b35]/50"
+            className="flex-1 bg-[#121214] border border-white/10 rounded-xl px-4 py-3.5 outline-none focus:border-[#ff6b35]/40 focus:ring-1 focus:ring-[#ff6b35]/20 transition-all text-[15px] placeholder:text-neutral-500"
             disabled={loading}
           />
           <button
             onClick={send}
             disabled={loading || !input.trim()}
-            className="bg-[#ff6b35] hover:bg-[#ff7a4a] disabled:opacity-40 text-white rounded-xl px-4 flex items-center gap-2"
+            className="bg-[#ff6b35] hover:bg-[#ff7a4a] disabled:opacity-40 text-white rounded-xl px-4 flex items-center justify-center transition-colors shadow-lg shadow-[#ff6b35]/10"
           >
             <Send className="w-4 h-4" />
           </button>
