@@ -8,55 +8,54 @@ export interface ImagineRequest {
 }
 
 export interface ImagineResponse {
-  data: Array<{
-    url?: string
-    b64_json?: string
-    revised_prompt?: string
-  }>
+  data: Array<{ url?: string; b64_json?: string; revised_prompt?: string }>
 }
 
-/**
- * Call Grok Imagine via the Worker proxy (/api/imagine).
- * The XAI_API_KEY stays on the server.
- */
 export async function generateImage(req: ImagineRequest): Promise<ImagineResponse> {
-  const body = {
-    model: req.model ?? 'grok-imagine-image-2.0',
-    prompt: req.prompt,
-    n: req.n ?? 1,
-    response_format: req.response_format ?? 'url',
-    ...(req.aspect_ratio && { aspect_ratio: req.aspect_ratio }),
-    ...(req.resolution && { resolution: req.resolution }),
-  }
-
-  const res = await fetch('/api/imagine', {
+  const response = await fetch('/api/imagine', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      model: req.model ?? 'grok-imagine-image-2.0',
+      prompt: req.prompt,
+      n: req.n ?? 1,
+      response_format: req.response_format ?? 'b64_json',
+      ...(req.aspect_ratio && { aspect_ratio: req.aspect_ratio }),
+      ...(req.resolution && { resolution: req.resolution }),
+    }),
   })
-
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(`Imagine ${res.status}: ${text}`)
-  }
-  return res.json()
+  if (!response.ok) throw new Error(await readApiError(response, 'Image generation failed'))
+  const data = await response.json() as ImagineResponse
+  if (!Array.isArray(data.data)) throw new Error('The image service returned an unexpected response.')
+  return data
 }
 
-export function buildGameAssetPrompt(userPrompt: string, extra?: string): string {
-  const base = `${userPrompt}. High-end game asset, clean silhouette, readable at game scale, production quality, no text, no watermark, coherent art direction.`
-  return extra ? `${base} ${extra}` : base
-}
-
-/**
- * Plan via Worker proxy (/api/plan).
- */
-export async function planAsset(prompt: string): Promise<string> {
-  const res = await fetch('/api/plan', {
+export async function planAsset(prompt: string, role: string): Promise<string> {
+  const response = await fetch('/api/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt, role }),
   })
-  if (!res.ok) return prompt
-  const data = await res.json()
-  return data.brief || prompt
+  if (!response.ok) throw new Error(await readApiError(response, 'Art direction failed'))
+  const data = await response.json() as { brief?: string }
+  if (!data.brief) throw new Error('The art director returned an empty brief.')
+  return data.brief
+}
+
+export function buildGameAssetPrompt(userPrompt: string, brief: string, role: string): string {
+  const constraints = [
+    'Create one coherent production-quality game asset, not a collage or moodboard.',
+    'No text, labels, UI overlays, watermark, casino imagery, slot-machine motifs or unrelated objects.',
+    'Strong readable silhouette, deliberate material definition, clear focal point and professional lighting.',
+    'Keep the complete subject inside the frame with clean separation from the background.',
+  ]
+  return [userPrompt, 'Asset role: ' + role + '.', brief, constraints.join(' ')].join('\n\n')
+}
+
+async function readApiError(response: Response, fallback: string): Promise<string> {
+  const text = await response.text()
+  try {
+    const data = JSON.parse(text) as { error?: string; message?: string }
+    return data.error || data.message || fallback + ' (' + response.status + ')'
+  } catch { return fallback + ' (' + response.status + '): ' + text.slice(0, 220) }
 }

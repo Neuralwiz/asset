@@ -1,148 +1,83 @@
-import { useState, useRef, useEffect } from 'react'
-import { generateImage, buildGameAssetPrompt, planAsset } from '../lib/imagine'
-import type { Asset } from '../types'
-import { Send, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUp, Check, ChevronDown, ImagePlus, LoaderCircle, Sparkles, WandSparkles } from 'lucide-react'
+import { buildGameAssetPrompt, generateImage, planAsset } from '../lib/imagine'
+import { saveAsset } from '../lib/vault'
+import type { Asset, AssetRole } from '../types'
 
-interface Message {
-  id: string
-  role: 'user' | 'assistant'
-  content: string
-  assets?: Asset[]
-}
+type Stage = 'idle' | 'planning' | 'generating' | 'saving'
 
-export function Chat({ onNewAsset }: { onNewAsset: (a: Asset) => void }) {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content: 'Beskriv asseten. Jag planerar style, genererar och levererar — full auto.',
-    },
-  ])
+interface Message { id: string; role: 'user' | 'assistant'; content: string; asset?: Asset }
+
+const roles: { id: AssetRole; label: string }[] = [
+  { id: 'character', label: 'Character' }, { id: 'environment', label: 'Environment' },
+  { id: 'prop', label: 'Prop' }, { id: 'sprite', label: 'Sprite' },
+  { id: 'vfx', label: 'VFX' }, { id: 'ui', label: 'UI element' },
+]
+
+export function Chat({ onNewAsset }: { onNewAsset: (asset: Asset) => void }) {
+  const [messages, setMessages] = useState<Message[]>([{ id: 'welcome', role: 'assistant', content: 'I’m your autonomous art director. Tell me what you need for your world — I’ll shape the brief, generate a visual and save the result to your library.' }])
   const [input, setInput] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [role, setRole] = useState<AssetRole>('character')
+  const [ratio, setRatio] = useState('1:1')
+  const [stage, setStage] = useState<Stage>('idle')
+  const [error, setError] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
+  const busy = stage !== 'idle'
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [messages, stage])
 
   async function send() {
-    const text = input.trim()
-    if (!text || loading) return
-
-    const userMsg: Message = { id: crypto.randomUUID(), role: 'user', content: text }
-    setMessages((m) => [...m, userMsg])
+    const promptText = input.trim()
+    if (!promptText || busy) return
+    setError('')
+    setMessages((items) => [...items, { id: crypto.randomUUID(), role: 'user', content: promptText }])
     setInput('')
-    setLoading(true)
-
     try {
-      const brief = await planAsset(text)
-      setMessages((m) => [
-        ...m,
-        {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          content: `Plan: ${brief.slice(0, 280)}${brief.length > 280 ? '…' : ''}`,
-        },
-      ])
-
-      const prompt = buildGameAssetPrompt(text, brief)
-      const result = await generateImage({
-        prompt,
-        n: 1,
-        aspect_ratio: '1:1',
-        resolution: '1k',
-      })
-
-      const imageUrl = result.data[0]?.url
-      if (!imageUrl) throw new Error('Ingen bild returnerades')
-
-      const asset: Asset = {
-        id: crypto.randomUUID(),
-        role: 'concept',
-        prompt: text,
-        imageUrl,
-        createdAt: new Date().toISOString(),
-        metadata: { brief },
-      }
-
-      onNewAsset(asset)
-
-      setMessages((m) => [
-        ...m,
-        {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          content: 'Koncept klart. Justera fritt så fortsätter jag.',
-          assets: [asset],
-        },
-      ])
-    } catch (err: any) {
-      setMessages((m) => [
-        ...m,
-        {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          content: `Fel: ${err.message || err}`,
-        },
-      ])
-    } finally {
-      setLoading(false)
-    }
+      setStage('planning')
+      const brief = await planAsset(promptText, role)
+      setMessages((items) => [...items, { id: crypto.randomUUID(), role: 'assistant', content: 'Art direction locked. I’m translating the brief into a production-focused image prompt now.' }])
+      setStage('generating')
+      const result = await generateImage({ prompt: buildGameAssetPrompt(promptText, brief, role), n: 1, aspect_ratio: ratio, resolution: '1k', response_format: 'b64_json' })
+      const generated = result.data[0]
+      if (!generated?.b64_json && !generated?.url) throw new Error('The image service returned no usable image.')
+      setStage('saving')
+      const imageBlob = generated.b64_json ? base64ToBlob(generated.b64_json, 'image/png') : await fetchImage(generated.url!)
+      const asset: Asset = { id: crypto.randomUUID(), role, prompt: promptText, imageUrl: '', createdAt: new Date().toISOString(), metadata: { brief, revisedPrompt: generated.revised_prompt ?? null, aspectRatio: ratio, resolution: '1k', mimeType: imageBlob.type || 'image/png' } }
+      const saved = await saveAsset(asset, imageBlob)
+      onNewAsset(saved)
+      setMessages((items) => [...items, { id: crypto.randomUUID(), role: 'assistant', content: 'Creation complete. The original image is saved in your local asset library — ready to inspect or download.', asset: saved }])
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : 'Something went wrong while creating this asset.'
+      setError(message)
+      setMessages((items) => [...items, { id: crypto.randomUUID(), role: 'assistant', content: 'I couldn’t complete this generation. Your prompt is still here — correct the issue and try again.' }])
+    } finally { setStage('idle') }
   }
 
-  return (
-    <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto px-5 py-6 space-y-5">
-        {messages.map((m) => (
-          <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div
-              className={`max-w-[78%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed ${
-                m.role === 'user'
-                  ? 'bg-[#ff6b35] text-white shadow-lg shadow-[#ff6b35]/15'
-                  : 'bg-[#1a1a1e] border border-white/[0.06]'
-              }`}
-            >
-              <p className="whitespace-pre-wrap">{m.content}</p>
-              {m.assets?.map((a) => (
-                <img
-                  key={a.id}
-                  src={a.imageUrl}
-                  alt={a.prompt}
-                  className="mt-3 rounded-xl max-w-full border border-white/10 shadow-xl"
-                />
-              ))}
-            </div>
-          </div>
-        ))}
-        {loading && (
-          <div className="flex items-center gap-2.5 text-neutral-400 text-sm">
-            <Sparkles className="w-4 h-4 animate-pulse text-[#ff6b35]" />
-            Planerar och genererar…
-          </div>
-        )}
-        <div ref={bottomRef} />
-      </div>
-
-      <div className="p-4 border-t border-white/[0.06] bg-[#09090b]/80 backdrop-blur-sm">
-        <div className="max-w-3xl mx-auto flex gap-2">
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && send()}
-            placeholder="Beskriv asseten — jag tar resten."
-            className="flex-1 bg-[#121214] border border-white/10 rounded-xl px-4 py-3.5 outline-none focus:border-[#ff6b35]/40 focus:ring-1 focus:ring-[#ff6b35]/20 transition-all text-[15px] placeholder:text-neutral-500"
-            disabled={loading}
-          />
-          <button
-            onClick={send}
-            disabled={loading || !input.trim()}
-            className="bg-[#ff6b35] hover:bg-[#ff7a4a] disabled:opacity-40 text-white rounded-xl px-4 flex items-center justify-center transition-colors shadow-lg shadow-[#ff6b35]/10"
-          >
-            <Send className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+  return <section className="chat-card">
+    <div className="chat-card-head"><div className="agent-avatar"><Sparkles size={16} /></div><div className="agent-heading"><strong>Creative agent</strong><span><i /> Autonomous production · Grok Imagine</span></div><div className="agent-mode"><span className="mode-dot" /> AUTO</div></div>
+    <div className="chat-thread">
+      {messages.map((message) => <div key={message.id} className={'message-row ' + message.role}><div className={message.role === 'assistant' ? 'message-avatar' : 'message-avatar user-avatar'}>{message.role === 'assistant' ? <Sparkles size={13} /> : 'Y'}</div><div className="message-body"><div className="message-author">{message.role === 'assistant' ? 'CREATIVE AGENT' : 'YOU'} <span>·</span> {message.role === 'assistant' ? 'ART DIRECTION' : 'PROMPT'}</div><p>{message.content}</p>{message.asset && <div className="message-asset"><img src={message.asset.imageUrl} alt={message.asset.prompt} /><div><Check size={13} /> Saved to library</div></div>}</div></div>)}
+      {busy && <div className="stage-card"><div className="stage-spinner"><LoaderCircle size={16} /></div><div><strong>{stage === 'planning' ? 'Reading your creative brief' : stage === 'generating' ? 'Generating your asset' : 'Saving original to library'}</strong><span>{stage === 'planning' ? 'Establishing role, silhouette and visual language' : stage === 'generating' ? 'Grok Imagine is rendering the concept' : 'Writing the image and production metadata'}</span></div><div className="stage-progress"><i className={stage === 'planning' ? 'current' : 'done'} /><i className={stage === 'generating' ? 'current' : stage === 'saving' ? 'done' : ''} /><i className={stage === 'saving' ? 'current' : ''} /></div></div>}
+      {error && <div className="error-note">{error}</div>}
+      <div ref={bottomRef} />
     </div>
-  )
+    <div className="composer-wrap">
+      <div className="composer-tools"><div className="role-picker"><WandSparkles size={13} /><select aria-label="Asset type" value={role} onChange={(event) => setRole(event.target.value as AssetRole)}>{roles.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select><ChevronDown size={12} /></div><div className="ratio-picker"><ImagePlus size={13} /><select aria-label="Image aspect ratio" value={ratio} onChange={(event) => setRatio(event.target.value)}><option value="1:1">Square · 1:1</option><option value="3:2">Landscape · 3:2</option><option value="2:3">Portrait · 2:3</option><option value="16:9">Wide · 16:9</option><option value="9:16">Tall · 9:16</option></select><ChevronDown size={12} /></div><span className="composer-hint">AI will handle the details</span></div>
+      <div className="composer-input"><textarea id="asset-prompt" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send() } }} placeholder="Describe an asset… e.g. A fallen paladin, ancient obsidian armor, ember cracks, readable heroic silhouette." rows={2} maxLength={4000} disabled={busy} /><button className="send-button" onClick={() => void send()} disabled={busy || !input.trim()} aria-label="Generate asset">{busy ? <LoaderCircle size={17} className="spin" /> : <ArrowUp size={18} />}</button></div>
+      <div className="composer-foot"><span>↵ Generate <span>·</span> ⇧↵ New line</span><span>{input.length.toLocaleString()} / 4,000</span></div>
+    </div>
+  </section>
+}
+
+function base64ToBlob(value: string, mime: string): Blob {
+  const binary = atob(value)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  return new Blob([bytes], { type: mime })
+}
+
+async function fetchImage(url: string): Promise<Blob> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error('Could not retrieve the generated image.')
+  return response.blob()
 }

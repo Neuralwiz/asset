@@ -1,12 +1,4 @@
-export type AssetRole =
-  | 'character'
-  | 'prop'
-  | 'environment'
-  | 'ui'
-  | 'vfx'
-  | 'material'
-  | 'sprite'
-  | 'concept'
+export type AssetRole = 'character' | 'prop' | 'environment' | 'ui' | 'vfx' | 'material' | 'sprite' | 'concept'
 
 export interface StyleBible {
   id: string

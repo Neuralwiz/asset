@@ -1,36 +1,24 @@
+import { ArrowDownToLine, ArrowUpRight, Image as ImageIcon } from 'lucide-react'
 import type { Asset } from '../types'
+import { getAssetBlob } from '../lib/vault'
 
-export function Gallery({ assets }: { assets: Asset[] }) {
-  if (assets.length === 0) {
-    return (
-      <div className="h-full flex items-center justify-center text-neutral-500 text-sm px-6 text-center">
-        Genererade assets dyker upp här.
-      </div>
-    )
-  }
+export function Gallery({ assets, selectedId, onSelect, compact = false }: { assets: Asset[]; selectedId?: string | null; onSelect: (asset: Asset) => void; compact?: boolean }) {
+  if (assets.length === 0) return <div className="gallery-empty"><ImageIcon size={20} /><span>No assets yet</span></div>
+  return <div className={compact ? 'asset-grid compact' : 'asset-grid'}>
+    {assets.map((asset) => <button key={asset.id} className={'asset-card ' + (selectedId === asset.id ? 'selected' : '')} onClick={() => onSelect(asset)}>
+      <div className="asset-thumb"><img src={asset.imageUrl} alt={asset.prompt} loading="lazy" /><span className="asset-role">{asset.role}</span><span className="asset-open"><ArrowUpRight size={14} /></span></div>
+      <div className="asset-card-meta"><strong>{asset.prompt}</strong><span>{new Date(asset.createdAt).toLocaleDateString()}</span></div>
+    </button>)}
+  </div>
+}
 
-  return (
-    <div className="h-full overflow-y-auto">
-      <div className="sticky top-0 z-10 bg-[#09090b]/90 backdrop-blur-md px-4 py-3 border-b border-white/[0.06]">
-        <h2 className="text-[11px] uppercase tracking-[0.12em] text-neutral-500 font-medium">Assets</h2>
-      </div>
-      <div className="p-3 grid grid-cols-2 gap-2.5">
-        {assets.map((a) => (
-          <div
-            key={a.id}
-            className="group relative rounded-xl overflow-hidden border border-white/[0.06] bg-[#121214] hover:border-white/15 transition-colors"
-          >
-            <img
-              src={a.imageUrl}
-              alt={a.prompt}
-              className="w-full aspect-square object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity p-2.5 flex items-end">
-              <p className="text-[11px] text-white leading-snug line-clamp-3">{a.prompt}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
+export async function downloadAsset(asset: Asset) {
+  const blob = await getAssetBlob(asset.id)
+  if (!blob) return
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'asset-' + asset.id + '.png'
+  link.click()
+  URL.revokeObjectURL(url)
 }
