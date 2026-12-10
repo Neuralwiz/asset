@@ -20,6 +20,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [search, setSearch] = useState('')
   const [ready, setReady] = useState(false)
+  const [serviceStatus, setServiceStatus] = useState<'checking' | 'ready' | 'missing' | 'offline'>('checking')
 
   useEffect(() => {
     let active = true
@@ -29,6 +30,14 @@ export default function App() {
       setReady(true)
     }).catch(() => setReady(true))
     return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    fetch('/api/health').then(async (response) => {
+      if (!response.ok) throw new Error('Service unavailable')
+      const health = await response.json() as { aiConfigured?: boolean }
+      setServiceStatus(health.aiConfigured ? 'ready' : 'missing')
+    }).catch(() => setServiceStatus('offline'))
   }, [])
 
   const selected = useMemo(() => assets.find((asset) => asset.id === selectedId) ?? assets[0] ?? null, [assets, selectedId])
@@ -55,7 +64,7 @@ export default function App() {
           <span className="workspace-label">CREATIVE ENGINE</span>
         </div>
         <div className="topbar-right">
-          <div className="system-status"><span className="status-dot" /> All systems ready</div>
+          <div className="system-status"><span className={"status-dot " + (serviceStatus === "offline" ? "offline" : serviceStatus === "missing" ? "warning" : "")} /> {serviceStatus === "checking" ? "Checking engine…" : serviceStatus === "ready" ? "AI engine connected" : serviceStatus === "missing" ? "AI key not configured" : "Engine unavailable"}</div>
           <button className="avatar-button" aria-label="Workspace settings"><Settings2 size={16} /></button>
         </div>
       </header>
@@ -81,7 +90,7 @@ export default function App() {
             {assets.length === 0 && <p className="empty-sidebar">Your creative history will appear here.</p>}
           </div>
           <div className="sidebar-bottom">
-            <div className="engine-card"><div className="engine-icon"><Activity size={15} /></div><div><strong>Asset engine</strong><span>Grok Imagine · Connected via Worker</span></div><span className="engine-pulse" /></div>
+            <div className="engine-card"><div className="engine-icon"><Activity size={15} /></div><div><strong>Asset engine</strong><span>{serviceStatus === "ready" ? "Grok Imagine · Connected" : serviceStatus === "missing" ? "Worker ready · AI key missing" : serviceStatus === "checking" ? "Checking Worker…" : "Worker connection unavailable"}</span></div><span className="engine-pulse" /></div>
             <div className="profile-row"><div className="profile-avatar">N</div><div><strong>Neuralwiz</strong><span>Studio owner</span></div><button className="tiny-icon"><Settings2 size={14} /></button></div>
           </div>
         </aside>}
@@ -90,7 +99,7 @@ export default function App() {
           <div className="page-toolbar">
             <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{view === 'create' ? 'Create' : view === 'library' ? 'Asset library' : 'Style bibles'}</strong></div>
             <div className="toolbar-actions">
-              <span className="private-label"><ShieldCheck size={13} /> Private workspace</span>
+              <span className="private-label"><ShieldCheck size={13} /> Local workspace</span>
               <button className="new-button" onClick={() => setView('create')}><Plus size={15} /> New asset</button>
             </div>
           </div>

@@ -1,7 +1,7 @@
 export interface Env {
-  ASSETS: Fetcher
+  ASSETS: { fetch(request: Request): Promise<Response> }
   XAI_API_KEY: string
-  AI_LIMITER: RateLimit
+  AI_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> }
 }
 
 const XAI = 'https://api.x.ai/v1'
@@ -40,10 +40,25 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
   if (!contentType.toLowerCase().includes('application/json')) throw new HttpError(415, 'Content-Type must be application/json.')
   const declaredLength = Number(request.headers.get('Content-Length') || 0)
   if (declaredLength > MAX_JSON_BYTES) throw new HttpError(413, 'Request body is too large.')
-  const raw = await request.text()
-  if (new TextEncoder().encode(raw).byteLength > MAX_JSON_BYTES) throw new HttpError(413, 'Request body is too large.')
+  const reader = request.body?.getReader()
+  if (!reader) throw new HttpError(400, 'Request body is required.')
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > MAX_JSON_BYTES) {
+      await reader.cancel()
+      throw new HttpError(413, 'Request body is too large.')
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
   let parsed: unknown
-  try { parsed = JSON.parse(raw) } catch { throw new HttpError(400, 'Invalid JSON body.') }
+  try { parsed = JSON.parse(new TextDecoder().decode(bytes)) } catch { throw new HttpError(400, 'Invalid JSON body.') }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new HttpError(400, 'Expected a JSON object.')
   return parsed as Record<string, unknown>
 }
