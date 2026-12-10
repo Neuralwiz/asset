@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "asset",
+  "account_id": "60aa46c0b3fbb2c5db5894476ab018eb",
   "main": "src/worker.ts",
   "compatibility_date": "2025-10-01",
   "compatibility_flags": ["nodejs_compat"],
