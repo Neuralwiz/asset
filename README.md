@@ -1,10 +1,9 @@
 # Asset Studio
 
-**Chat-first, fully autonomous game asset production.**
+Chat-first autonomous game asset studio.  
+Deployed as Cloudflare Worker **`asset`**.
 
-Deployed as Cloudflare Worker `asset`.
-
-## Local
+## Local development
 
 ```bash
 npm install
@@ -14,22 +13,21 @@ npm run dev
 ## Deploy to Cloudflare
 
 ```bash
-# one-time: wrangler login
+npm install
+wrangler login                 # once
+wrangler secret put XAI_API_KEY
 npm run deploy
 ```
 
-Set the secret once:
+The Worker is named `asset`.  
+Frontend is served via the assets binding.  
+`/api/imagine` and `/api/plan` proxy to xAI (key stays on the server).
 
-```bash
-wrangler secret put XAI_API_KEY
-```
+## Scripts
 
-The Worker name is `asset`. Static frontend is served from the assets binding; `/api/imagine` and `/api/plan` proxy to xAI so the key never reaches the browser.
-
-## Architecture
-
-- Vite + React frontend (chat-first)
-- Cloudflare Worker (`src/worker.ts`) + assets binding
-- Grok Imagine + Grok planning via proxy
+- `npm run dev` — Vite dev server
+- `npm run build` — production build
+- `npm run deploy` — build + wrangler deploy
+- `npm run dev:worker` — build + wrangler dev
 
 Built for Neuralwiz.
